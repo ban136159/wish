@@ -22,6 +22,12 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private Sprite upLeftSprite;
     [SerializeField] private Sprite upRightSprite;
 
+    [Header("Y轴遮挡排序")]
+    [Tooltip("角色根物体相对脚底排序点的 Y 偏移。通常角色根物体位于脚底时保持 0。")]
+    [SerializeField] private float sortOffsetY = 0f;
+    [Tooltip("每个 Unity 单位转换成的排序刻度。必须与场景建筑的 WuzhongYSort 保持一致。")]
+    [SerializeField, Min(1)] private int sortOrderScale = 100;
+
     [Header("待机呼吸")]
     [Tooltip("待机时轻微缩放幅度。设为 0 可关闭。")]
     [SerializeField, Range(0f, 0.08f)] private float idleBreathAmount = 0.025f;
@@ -125,8 +131,10 @@ public class PlayerController : MonoBehaviour
         if (visualRoot == null || spriteRenderer == null)
             return;
 
-        // 按角色根物体世界 Y 坐标排序，适用于俯视场景。
-        spriteRenderer.sortingOrder = -Mathf.RoundToInt(transform.position.y * 100f);
+        // 与 WuzhongYSort 使用相同的公式和刻度：
+        // Y 越低（越靠近屏幕前方），sortingOrder 越大。
+        float sortY = transform.position.y + sortOffsetY;
+        spriteRenderer.sortingOrder = -Mathf.RoundToInt(sortY * sortOrderScale);
 
         animationTime += Time.deltaTime;
         bool isMoving = moveInput.sqrMagnitude > 0.001f;
@@ -178,6 +186,7 @@ public class PlayerController : MonoBehaviour
     private void OnValidate()
     {
         moveSpeed = Mathf.Max(0f, moveSpeed);
+        sortOrderScale = Mathf.Max(1, sortOrderScale);
         idleBreathSpeed = Mathf.Max(0f, idleBreathSpeed);
         moveBobSpeed = Mathf.Max(0f, moveBobSpeed);
     }
