@@ -17,6 +17,14 @@ public sealed class ItemDefinition : ScriptableObject
     [SerializeField] private bool isEquipment;
     [SerializeField] private EquipmentSlot equipmentSlot;
 
+    [Header("使用")]
+    [Tooltip("勾选后可在背包中使用；实际效果通过 ItemUsed 事件交给具体玩法系统处理。")]
+    [SerializeField] private bool isUsable;
+    [Tooltip("使用后是否消耗 1 个。装备类物品不会因此被消耗。")]
+    [SerializeField] private bool consumeOnUse = true;
+    [TextArea(1, 3)]
+    [SerializeField] private string useMessage = "使用了物品。";
+
     public string ItemId => itemId;
     public string DisplayName => string.IsNullOrWhiteSpace(displayName) ? name : displayName;
     public string Description => description;
@@ -24,6 +32,9 @@ public sealed class ItemDefinition : ScriptableObject
     public int MaxStack => Mathf.Max(1, maxStack);
     public bool IsEquipment => isEquipment;
     public EquipmentSlot Slot => equipmentSlot;
+    public bool IsUsable => isUsable;
+    public bool ConsumeOnUse => consumeOnUse;
+    public string UseMessage => useMessage;
 
     private void OnValidate()
     {
