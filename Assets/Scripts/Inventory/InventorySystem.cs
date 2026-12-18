@@ -96,6 +96,24 @@ public sealed class InventorySystem : MonoBehaviour
         return total;
     }
 
+    public bool Use(ItemDefinition item)
+    {
+        if (item == null || Count(item) < 1 || (!item.IsUsable && !item.IsEquipment))
+            return false;
+
+        if (item.IsEquipment)
+            return Equip(item);
+
+        if (item.ConsumeOnUse && !RemoveItem(item, 1))
+            return false;
+
+        WuzhongEvents.RaiseItemUsed(item);
+        if (!string.IsNullOrWhiteSpace(item.UseMessage))
+            Debug.Log(item.UseMessage + "：" + item.DisplayName);
+        Changed?.Invoke();
+        return true;
+    }
+
     public bool Equip(ItemDefinition item)
     {
         if (item == null || !item.IsEquipment || Count(item) < 1 || item.Slot == EquipmentSlot.None)
