@@ -4,8 +4,7 @@ using UnityEngine.Tilemaps;
 
 /// <summary>
 /// 《雾钟》程序化地面与道路生成器。
-/// 负责生成不规则地面、蜿蜒主路和分支道路。
-/// 不生成建筑、人物或装饰物。
+/// 负责生成不规则地面、蜿蜒主路、分支道路与可选地表装饰 Tile。
 /// </summary>
 public class WuzhongMapGenerator : MonoBehaviour
 {
@@ -363,6 +362,8 @@ public class WuzhongMapGenerator : MonoBehaviour
 
         if (roadTilemap != null && roadTilemap != groundTilemap)
             roadTilemap.ClearAllTiles();
+        if (decorTilemap != null && decorTilemap != groundTilemap && decorTilemap != roadTilemap)
+            decorTilemap.ClearAllTiles();
 
         mainRoad.Clear();
 
