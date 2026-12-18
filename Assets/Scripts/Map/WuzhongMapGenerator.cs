@@ -20,8 +20,23 @@ public class WuzhongMapGenerator : MonoBehaviour
     [Tooltip("普通地面的 Tile")]
     public TileBase groundTile;
 
+    [Tooltip("可选：地面随机变体；为空时使用 Ground Tile。")]
+    public TileBase[] groundVariants;
+
     [Tooltip("石板路的 Tile")]
     public TileBase roadTile;
+
+    [Tooltip("可选：道路随机变体；为空时使用 Road Tile。")]
+    public TileBase[] roadVariants;
+
+    [Header("场景装饰（可选）")]
+    [Tooltip("独立装饰 Tilemap，避免清理地面时误删手绘装饰。")]
+    public Tilemap decorTilemap;
+    [Tooltip("树丛、石块、草丛等装饰 Tile。")]
+    public TileBase[] decorTiles;
+    [Range(0f, 0.15f)]
+    [Tooltip("装饰散布概率；会自动避开道路。")]
+    public float decorDensity = 0.025f;
 
     [Header("地图尺寸")]
     [Min(20)] public int mapWidth = 80;
@@ -103,6 +118,8 @@ public class WuzhongMapGenerator : MonoBehaviour
 
             if (roadTilemap != groundTilemap)
                 roadTilemap.ClearAllTiles();
+            if (decorTilemap != null && decorTilemap != groundTilemap && decorTilemap != roadTilemap)
+                decorTilemap.ClearAllTiles();
         }
 
         // 第一阶段：绘制不规则地面。
@@ -113,11 +130,14 @@ public class WuzhongMapGenerator : MonoBehaviour
 
         // 第三阶段：从主路生成若干分支。
         GenerateBranches();
+        GenerateDecorations();
 
         groundTilemap.CompressBounds();
 
         if (roadTilemap != groundTilemap)
             roadTilemap.CompressBounds();
+        if (decorTilemap != null && decorTilemap != groundTilemap && decorTilemap != roadTilemap)
+            decorTilemap.CompressBounds();
 
         Debug.Log(
             $"《雾钟》地图生成完成。尺寸：{mapWidth}×{mapHeight}，" +
@@ -160,7 +180,7 @@ public class WuzhongMapGenerator : MonoBehaviour
                         mapOrigin.y + y,
                         0);
 
-                    groundTilemap.SetTile(cell, groundTile);
+                    groundTilemap.SetTile(cell, PickTile(groundVariants, groundTile));
                 }
             }
         }
@@ -286,9 +306,44 @@ public class WuzhongMapGenerator : MonoBehaviour
                     center.y + dy,
                     0);
 
-                roadTilemap.SetTile(cell, roadTile);
+                roadTilemap.SetTile(cell, PickTile(roadVariants, roadTile));
             }
         }
+    }
+
+
+    /// <summary>
+    /// 在地面上随机散布树丛、石块等装饰；只使用独立装饰 Tilemap，并避开道路。
+    /// </summary>
+    private void GenerateDecorations()
+    {
+        if (decorTilemap == null || decorTiles == null || decorTiles.Length == 0 || decorDensity <= 0f)
+            return;
+
+        for (int x = 0; x < mapWidth; x++)
+        {
+            for (int y = 0; y < mapHeight; y++)
+            {
+                Vector3Int cell = new Vector3Int(mapOrigin.x + x, mapOrigin.y + y, 0);
+                if (groundTilemap.GetTile(cell) == null || roadTilemap.GetTile(cell) != null)
+                    continue;
+                if (rng.NextDouble() > decorDensity)
+                    continue;
+
+                TileBase decor = decorTiles[rng.Next(0, decorTiles.Length)];
+                if (decor != null)
+                    decorTilemap.SetTile(cell, decor);
+            }
+        }
+    }
+
+    private TileBase PickTile(TileBase[] variants, TileBase fallback)
+    {
+        if (variants == null || variants.Length == 0)
+            return fallback;
+
+        TileBase selected = variants[rng.Next(0, variants.Length)];
+        return selected != null ? selected : fallback;
     }
 
     private float RandomRange(float min, float max)
