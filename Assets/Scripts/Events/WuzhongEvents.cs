@@ -14,30 +14,26 @@ public static class WuzhongEvents
     public static event Action<string, string, string> ClueDiscovered;
     public static event Action<int> LoopDayChanged;
     public static event Action<string, string, int> ItemAdded;
+    public static event Action<ItemDefinition> ItemUsed;
 
     public static void RaiseInteractionTargetChanged(string interactionId)
         => InteractionTargetChanged?.Invoke(interactionId);
-
     public static void RaiseInteractionStarted(string interactionId)
         => InteractionStarted?.Invoke(interactionId);
-
     public static void RaiseInteractionEnded()
         => InteractionEnded?.Invoke();
-
     public static void RaiseDialogueStarted(string speaker, string[] lines)
         => DialogueStarted?.Invoke(speaker, lines);
-
     public static void RaiseDialogueEnded()
         => DialogueEnded?.Invoke();
-
     public static void RaiseClueDiscovered(string clueId, string title, string description)
         => ClueDiscovered?.Invoke(clueId, title, description);
-
     public static void RaiseLoopDayChanged(int day)
         => LoopDayChanged?.Invoke(day);
-
     public static void RaiseItemAdded(string itemId, string displayName, int amount)
         => ItemAdded?.Invoke(itemId, displayName, amount);
+    public static void RaiseItemUsed(ItemDefinition item)
+        => ItemUsed?.Invoke(item);
 
     /// <summary>仅在测试或明确的全局重置流程中调用；不要在普通场景切换时随意清空事件。</summary>
     public static void ResetAll()
@@ -50,5 +46,6 @@ public static class WuzhongEvents
         ClueDiscovered = null;
         LoopDayChanged = null;
         ItemAdded = null;
+        ItemUsed = null;
     }
 }
