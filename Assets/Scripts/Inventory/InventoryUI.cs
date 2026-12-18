@@ -102,8 +102,6 @@ public sealed class InventoryUI : MonoBehaviour
         title.alignment = TextAlignmentOptions.Center;
         CreateButton("关闭", panel.transform, new Vector2(300, 400), new Vector2(110, 54), () => SetVisible(false));
 
-        inventoryText = CreateText("", panel.transform, 24, new Vector2(-250, 0), new Vector2(330, 620));
-        inventoryText.alignment = TextAlignmentOptions.TopLeft;
         detailText = CreateText("选择一个物品查看详情。", panel.transform, 23, new Vector2(155, 180), new Vector2(330, 280));
         detailText.alignment = TextAlignmentOptions.TopLeft;
         actionButton = CreateButton("使用物品", panel.transform, new Vector2(155, -40), new Vector2(260, 66), UseSelectedItem);
@@ -158,11 +156,11 @@ public sealed class InventoryUI : MonoBehaviour
 
     public void Refresh()
     {
-        if (inventoryText == null) return;
         InventorySystem inventory = InventorySystem.Instance;
         if (inventory == null)
         {
-            inventoryText.text = "背包系统尚未初始化";
+            if (inventoryText != null) inventoryText.text = "背包系统尚未初始化";
+            if (detailText != null) detailText.text = "背包系统尚未初始化";
             return;
         }
 
@@ -174,7 +172,7 @@ public sealed class InventoryUI : MonoBehaviour
             output.Append(entry.item.DisplayName).Append(" × ").Append(entry.quantity).AppendLine();
         }
         if (inventory.Items.Count == 0) output.Append("暂无道具");
-        inventoryText.text = output.ToString();
+        if (inventoryText != null) inventoryText.text = output.ToString();
 
         if (builtRuntimeUI)
         {
