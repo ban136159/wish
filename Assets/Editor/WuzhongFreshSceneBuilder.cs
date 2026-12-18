@@ -211,26 +211,3 @@ public class WuzhongSimpleFollow : MonoBehaviour
     }
 }
 
-
-/// <summary>
-/// Simple top-down depth sorting. Objects lower on screen render in front of objects higher on screen.
-/// Attach to a SpriteRenderer object; house roofs can keep a fixed higher order if desired.
-/// </summary>
-[RequireComponent(typeof(SpriteRenderer))]
-public class WuzhongYSort : MonoBehaviour
-{
-    [SerializeField] private int orderOffset;
-    private SpriteRenderer spriteRenderer;
-
-    private void Awake()
-    {
-        spriteRenderer = GetComponent<SpriteRenderer>();
-    }
-
-    private void LateUpdate()
-    {
-        if (spriteRenderer == null) spriteRenderer = GetComponent<SpriteRenderer>();
-        if (spriteRenderer == null) return;
-        spriteRenderer.sortingOrder = Mathf.RoundToInt(-transform.position.y * 100f) + orderOffset;
-    }
-}
