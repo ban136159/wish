@@ -20,6 +20,7 @@ public sealed class InventoryUI : MonoBehaviour
     private TMP_Text actionButtonText;
     private CanvasGroup panelGroup;
     private bool builtRuntimeUI;
+    private InventorySystem subscribedInventory;
 
     private void Awake()
     {
@@ -35,8 +36,7 @@ public sealed class InventoryUI : MonoBehaviour
 
     private void OnEnable()
     {
-        if (InventorySystem.Instance != null)
-            InventorySystem.Instance.Changed += Refresh;
+        EnsureInventorySubscription();
         WuzhongEvents.ItemAdded += OnItemAdded;
         WuzhongEvents.ItemUsed += OnItemUsed;
         Refresh();
@@ -44,16 +44,27 @@ public sealed class InventoryUI : MonoBehaviour
 
     private void OnDisable()
     {
-        if (InventorySystem.Instance != null)
-            InventorySystem.Instance.Changed -= Refresh;
+        if (subscribedInventory != null)
+            subscribedInventory.Changed -= Refresh;
+        subscribedInventory = null;
         WuzhongEvents.ItemAdded -= OnItemAdded;
         WuzhongEvents.ItemUsed -= OnItemUsed;
     }
 
     private void Update()
     {
+        EnsureInventorySubscription();
         if (Input.GetKeyDown(toggleKey))
             Toggle();
+    }
+
+    private void EnsureInventorySubscription()
+    {
+        InventorySystem current = InventorySystem.Instance;
+        if (current == subscribedInventory) return;
+        if (subscribedInventory != null) subscribedInventory.Changed -= Refresh;
+        subscribedInventory = current;
+        if (subscribedInventory != null) subscribedInventory.Changed += Refresh;
     }
 
     public void Toggle()
@@ -193,6 +204,26 @@ public sealed class InventoryUI : MonoBehaviour
                     panel.transform, new Vector2(-250, 285 - row * 64), new Vector2(310, 54),
                     () => SelectItem(captured));
                 button.name = "Item Row " + row;
+                TMP_Text rowLabel = button.GetComponentInChildren<TMP_Text>();
+                if (rowLabel != null)
+                {
+                    rowLabel.alignment = TextAlignmentOptions.Left;
+                    RectTransform labelRect = rowLabel.rectTransform;
+                    labelRect.offsetMin = new Vector2(52, 4);
+                    labelRect.offsetMax = new Vector2(-6, -4);
+                }
+                if (captured.Icon != null)
+                {
+                    GameObject iconObject = CreateUIObject("Item Icon", button.transform);
+                    RectTransform iconRect = iconObject.GetComponent<RectTransform>();
+                    iconRect.anchorMin = iconRect.anchorMax = new Vector2(0f, 0.5f);
+                    iconRect.pivot = new Vector2(0f, 0.5f);
+                    iconRect.anchoredPosition = new Vector2(8, 0);
+                    iconRect.sizeDelta = new Vector2(38, 38);
+                    Image iconImage = iconObject.AddComponent<Image>();
+                    iconImage.sprite = captured.Icon;
+                    iconImage.preserveAspect = true;
+                }
                 itemButtons.Add(button);
                 row++;
             }
