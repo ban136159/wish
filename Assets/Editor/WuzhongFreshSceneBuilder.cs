@@ -88,7 +88,6 @@ public static class WuzhongFreshSceneBuilder
         var visual = new GameObject("Visual");
         visual.transform.SetParent(player.transform, false);
         sr.transform.SetParent(visual.transform, false);
-        sr.gameObject.AddComponent<WuzhongYSort>();
 
         var fogRoot = new GameObject("Atmosphere - Fog");
         fogRoot.transform.SetParent(root.transform);
