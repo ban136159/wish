@@ -103,6 +103,13 @@ public class PlayerController : MonoBehaviour
 
     private void Update()
     {
+        // 对话期间锁定移动，避免角色在阅读台词或选择选项时继续行走。
+        if (DialogueManager.Instance != null && DialogueManager.Instance.IsDialogueOpen)
+        {
+            moveInput = Vector2.zero;
+            return;
+        }
+
         // 支持旧 Input Manager 的方向键与 WASD。
         moveInput = new Vector2(
             Input.GetAxisRaw("Horizontal"),
