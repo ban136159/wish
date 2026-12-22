@@ -34,6 +34,8 @@ public class PlayerInteractor : MonoBehaviour
     [SerializeField] private Vector3 promptLocalOffset = new Vector3(0f, 1.5f, 0f);
 
     private IInteractable currentTarget;
+    public string CurrentPrompt => currentTarget?.InteractionPrompt;
+    public void SetReach(float radius) => interactRadius = Mathf.Max(0.1f, radius);
 
     public void ConfigurePrompt(Canvas canvas, TMP_Text text, Image background)
     {
@@ -59,7 +61,7 @@ public class PlayerInteractor : MonoBehaviour
     private void Update()
     {
         // 对话期间由 DialogueManager 接管继续键，不再检测交互。
-        if (DialogueManager.Instance != null && DialogueManager.Instance.IsDialogueOpen)
+        if (WuzhongInput.BlockWorld)
         {
             SetPromptVisible(false);
             return;
@@ -70,6 +72,7 @@ public class PlayerInteractor : MonoBehaviour
 
         if (currentTarget != null && Input.GetKeyDown(KeyCode.E))
         {
+            WuzhongInput.Consume();
             WuzhongEvents.RaiseInteractionStarted(GetTargetId(currentTarget));
             currentTarget.Interact();
         }
@@ -90,7 +93,7 @@ public class PlayerInteractor : MonoBehaviour
         foreach (Collider2D hit in hits)
         {
             IInteractable candidate = hit.GetComponentInParent<IInteractable>();
-            if (candidate == null)
+            if (candidate == null || candidate is Behaviour behaviour && !behaviour.isActiveAndEnabled)
                 continue;
 
             float distance = Vector2.Distance(center, hit.ClosestPoint(center));

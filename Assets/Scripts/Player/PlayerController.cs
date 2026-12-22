@@ -1,7 +1,8 @@
 using UnityEngine;
+using UnityEngine.Rendering;
 
 /// <summary>
-/// 《雾钟》主角控制器：八方向移动、八方向独立图片、待机呼吸、移动微动和 Y 轴显示排序。
+/// 《雾钟》主角控制器：四方向移动、按住 Shift 跑步、待机呼吸、移动微动和 Y 轴显示排序。
 /// 根物体负责 Rigidbody2D 移动；SpriteRenderer 可放在根物体或 Visual 子物体上。
 /// 不会自动创建或修改碰撞箱。
 /// </summary>
@@ -12,7 +13,11 @@ public class PlayerController : MonoBehaviour
     [Header("移动设置")]
     [SerializeField, Min(0f)] private float moveSpeed = 3.5f;
 
-    [Header("八方向角色图片（可选）")]
+    [SerializeField] private bool fourDirections = true;
+    [SerializeField, Min(1f)] private float runMultiplier = 1.6f;
+    private bool running;
+
+    [Header("方向图（保留旧场景的斜向素材）")]
     [SerializeField] private Sprite downSprite;
     [SerializeField] private Sprite upSprite;
     [SerializeField] private Sprite leftSprite;
@@ -23,7 +28,11 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private Sprite upRightSprite;
 
     [Header("Y轴遮挡排序")]
-    [Tooltip("角色根物体相对脚底排序点的 Y 偏移。通常角色根物体位于脚底时保持 0。")]
+    [Tooltip("有独立的脚底节点时指定，节点不要跟随呼吸或步幅动画。")]
+    [SerializeField] private Transform footAnchor;
+    [Tooltip("没有手动偏移时，按静止姿势下的图片底边排序。根节点已在脚下的旧场景可以关闭。")]
+    [SerializeField] private bool useSpriteFeet = true;
+    [Tooltip("保留旧场景的根节点手动偏移。")]
     [SerializeField] private float sortOffsetY = 0f;
     [Tooltip("每个 Unity 单位转换成的排序刻度。必须与场景建筑的 WuzhongYSort 保持一致。")]
     [SerializeField, Min(1)] private int sortOrderScale = 100;
@@ -40,6 +49,7 @@ public class PlayerController : MonoBehaviour
     [SerializeField, Min(0f)] private float moveBobSpeed = 10f;
 
     private Rigidbody2D rb;
+    private SortingGroup sortingGroup;
     private SpriteRenderer spriteRenderer;
     private Transform visualRoot;
     private Vector2 moveInput;
@@ -51,6 +61,7 @@ public class PlayerController : MonoBehaviour
     private void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
+        sortingGroup = GetComponent<SortingGroup>();
         rb.gravityScale = 0f;
         rb.freezeRotation = true;
 
@@ -101,10 +112,19 @@ public class PlayerController : MonoBehaviour
         UpdateFacingSprite();
     }
 
+    public void SetSprites(Sprite front, Sprite back, Sprite left, Sprite right)
+    {
+        downSprite = front;
+        upSprite = back;
+        leftSprite = left;
+        rightSprite = right;
+        UpdateFacingSprite();
+    }
+
     private void Update()
     {
         // 对话期间锁定移动，避免角色在阅读台词或选择选项时继续行走。
-        if (DialogueManager.Instance != null && DialogueManager.Instance.IsDialogueOpen)
+        if (WuzhongInput.BlockWorld)
         {
             moveInput = Vector2.zero;
             return;
@@ -114,7 +134,14 @@ public class PlayerController : MonoBehaviour
         moveInput = new Vector2(
             Input.GetAxisRaw("Horizontal"),
             Input.GetAxisRaw("Vertical")
-        ).normalized;
+        );
+        if (fourDirections && moveInput.x != 0 && moveInput.y != 0)
+        {
+            if (Mathf.Abs(moveInput.x) > Mathf.Abs(moveInput.y)) moveInput.y = 0;
+            else moveInput.x = 0;
+        }
+        moveInput.Normalize();
+        running = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
 
         if (moveInput.sqrMagnitude > 0.001f)
         {
@@ -126,10 +153,12 @@ public class PlayerController : MonoBehaviour
 
     private void FixedUpdate()
     {
+        Vector2 velocity = WuzhongInput.BlockWorld ? Vector2.zero :
+            moveInput * (moveSpeed * (running ? runMultiplier : 1f));
 #if UNITY_6000_0_OR_NEWER
-        rb.linearVelocity = moveInput * moveSpeed;
+        rb.linearVelocity = velocity;
 #else
-        rb.velocity = moveInput * moveSpeed;
+        rb.velocity = velocity;
 #endif
     }
 
@@ -141,7 +170,18 @@ public class PlayerController : MonoBehaviour
         // 与 WuzhongYSort 使用相同的公式和刻度：
         // Y 越低（越靠近屏幕前方），sortingOrder 越大。
         float sortY = transform.position.y + sortOffsetY;
-        spriteRenderer.sortingOrder = -Mathf.RoundToInt(sortY * sortOrderScale);
+        if (footAnchor != null) sortY = footAnchor.position.y;
+        else if (useSpriteFeet && Mathf.Approximately(sortOffsetY, 0f) && spriteRenderer.sprite != null)
+        {
+            // 使用动画前的本地姿势，避免每一次抬脚都切换到屋檐后面。
+            Bounds bounds = spriteRenderer.sprite.bounds;
+            float bottom = spriteRenderer.flipY ? -bounds.max.y : bounds.min.y;
+            Vector3 point = visualStartPosition + visualRoot.localRotation * (Vector3.up * (bottom * visualStartScale.y));
+            sortY = visualRoot.parent.TransformPoint(point).y;
+        }
+        int order = WuzhongYSort.Order(sortY, sortOrderScale) + 1;
+        if (sortingGroup != null && sortingGroup.enabled) sortingGroup.sortingOrder = order;
+        else spriteRenderer.sortingOrder = order;
 
         animationTime += Time.deltaTime;
         bool isMoving = moveInput.sqrMagnitude > 0.001f;
@@ -156,7 +196,7 @@ public class PlayerController : MonoBehaviour
         );
 
         float bob = isMoving
-            ? Mathf.Abs(Mathf.Sin(animationTime * moveBobSpeed)) * moveBobAmount
+            ? Mathf.Abs(Mathf.Sin(animationTime * moveBobSpeed)) * (Mathf.Abs(lastFacing.x) > 0f ? 0.35f : 0.6f) * moveBobAmount
             : 0f;
         visualRoot.localPosition = visualStartPosition + Vector3.up * bob;
     }

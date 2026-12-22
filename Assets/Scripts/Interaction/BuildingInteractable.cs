@@ -83,7 +83,9 @@ public class BuildingInteractable : MonoBehaviour, IInteractable
                 Debug.Log(isOpen ? $"打开了：{buildingName}" : $"关闭了：{buildingName}", this);
                 break;
             default:
-                Debug.Log($"玩家{promptAction}：{buildingName}", this);
+                if (DialogueManager.Instance != null)
+                    DialogueManager.Instance.StartDialogue(buildingName, dialogueLines, dialogueChoices, speakerPortrait);
+                else Debug.Log($"玩家{promptAction}：{buildingName}", this);
                 break;
         }
     }

@@ -46,6 +46,19 @@ public class WuzhongCameraFollow2D : MonoBehaviour
             Debug.LogWarning("WuzhongCameraFollow2D：请在 Inspector 的 Target 中指定 Player。", this);
     }
 
+    public void Follow(Transform subject)
+    {
+        target = subject;
+        Snap();
+    }
+
+    public void Snap()
+    {
+        if (target == null) return;
+        currentVelocity = Vector3.zero;
+        transform.position = target.position + offset;
+    }
+
     private void LateUpdate()
     {
         if (target == null)

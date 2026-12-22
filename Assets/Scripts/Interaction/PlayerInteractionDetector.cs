@@ -15,18 +15,21 @@ public class PlayerInteractionDetector : MonoBehaviour
     private void Update()
     {
         // 对话期间不检测交互目标，也不允许再次触发调查。
-        if (DialogueManager.Instance != null && DialogueManager.Instance.IsDialogueOpen)
+        if (WuzhongInput.BlockWorld)
         {
             if (UIManager.Instance != null)
                 UIManager.Instance.HideInteractionPrompt();
-
+            currentTarget = null;
             return;
         }
 
         FindNearestInteractable();
 
         if (currentTarget != null && Input.GetKeyDown(KeyCode.E))
+        {
+            WuzhongInput.Consume();
             currentTarget.Interact();
+        }
     }
 
     private void FindNearestInteractable()

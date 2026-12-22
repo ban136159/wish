@@ -1,281 +1,215 @@
-using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using static WuzhongView;
 
-/// <summary>
-/// 背包 UI：I 键开关、鼠标选择物品、查看说明、使用/装备。
-/// 可继续绑定旧版 panel / inventoryText；未绑定时会自动创建简洁 UI。
-/// </summary>
+/// <summary>复用已有背包与 TMP 绑定。固定六行翻页，物品变化时只更新内容。</summary>
+[DefaultExecutionOrder(-80)]
 public sealed class InventoryUI : MonoBehaviour
 {
     [SerializeField] private GameObject panel;
     [SerializeField] private TMP_Text inventoryText;
     [SerializeField] private KeyCode toggleKey = KeyCode.I;
 
-    private readonly List<Button> itemButtons = new List<Button>();
-    private ItemDefinition selectedItem;
-    private TMP_Text detailText;
-    private Button actionButton;
-    private TMP_Text actionButtonText;
-    private CanvasGroup panelGroup;
-    private bool builtRuntimeUI;
-    private InventorySystem subscribedInventory;
+    private const int PageSize = 6;
+    private static InventoryUI open;
+    public static bool IsOpen => open != null;
+    private InventorySystem bag;
+    private Canvas canvas;
+    private CanvasGroup visibility;
+    private readonly Button[] rows = new Button[PageSize];
+    private readonly Text[] labels = new Text[PageSize];
+    private readonly Image[] icons = new Image[PageSize];
+    private Text detail, actionLabel, pages, slots, feedback;
+    private Image preview;
+    private Button action;
+    private int index;
+    private string message;
+    private int Count => bag == null ? 0 : bag.Items.Count;
+    private ItemDefinition Selected => index < Count ? bag.Items[index].item : null;
 
     private void Awake()
     {
-        if (panel == null || panel == gameObject)
-            BuildRuntimeUI();
-        else
-        {
-            panelGroup = panel.GetComponent<CanvasGroup>();
-            if (panelGroup == null) panelGroup = panel.AddComponent<CanvasGroup>();
-            SetVisible(false);
-        }
+        if (panel == null || panel == gameObject) BuildRuntimeUI();
+        visibility = panel.GetComponent<CanvasGroup>();
+        if (visibility == null) visibility = panel.AddComponent<CanvasGroup>();
+        SetVisible(false);
     }
 
     private void OnEnable()
     {
-        EnsureInventorySubscription();
-        WuzhongEvents.ItemAdded += OnItemAdded;
-        WuzhongEvents.ItemUsed += OnItemUsed;
+        Bind();
+        WuzhongEvents.DialogueStarted += OnDialogue;
+    }
+
+    private void Bind()
+    {
+        if (bag == InventorySystem.Instance) return;
+        if (bag != null) bag.Changed -= Refresh;
+        bag = InventorySystem.Instance;
+        if (bag != null) bag.Changed += Refresh;
         Refresh();
+    }
+
+    private void OnDialogue(string speaker, string[] lines)
+    {
+        if (open == this) SetVisible(false);
     }
 
     private void OnDisable()
     {
-        if (subscribedInventory != null)
-            subscribedInventory.Changed -= Refresh;
-        subscribedInventory = null;
-        WuzhongEvents.ItemAdded -= OnItemAdded;
-        WuzhongEvents.ItemUsed -= OnItemUsed;
+        SetVisible(false);
+        WuzhongEvents.DialogueStarted -= OnDialogue;
+        if (bag != null) bag.Changed -= Refresh;
+        bag = null;
+    }
+
+    private void OnDestroy()
+    {
+        if (canvas != null) Destroy(canvas.gameObject);
     }
 
     private void Update()
     {
-        EnsureInventorySubscription();
-        if (Input.GetKeyDown(toggleKey))
-            Toggle();
-    }
-
-    private void EnsureInventorySubscription()
-    {
-        InventorySystem current = InventorySystem.Instance;
-        if (current == subscribedInventory) return;
-        if (subscribedInventory != null) subscribedInventory.Changed -= Refresh;
-        subscribedInventory = current;
-        if (subscribedInventory != null) subscribedInventory.Changed += Refresh;
+        Bind();
+        if (WuzhongInput.InDialogue || WuzhongInput.Consumed) return;
+        if (Input.GetKeyDown(toggleKey)) { Toggle(); return; }
+        if (open != this) return;
+        if (Input.GetKeyDown(KeyCode.Escape)) { SetVisible(false); return; }
+        if (Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W)) Select(index - 1);
+        else if (Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S)) Select(index + 1);
+        else if (Input.GetKeyDown(KeyCode.LeftArrow) || Input.mouseScrollDelta.y > 0) Select(index - PageSize);
+        else if (Input.GetKeyDown(KeyCode.RightArrow) || Input.mouseScrollDelta.y < 0) Select(index + PageSize);
+        else if (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Return)) UseSelectedItem();
     }
 
     public void Toggle()
     {
-        if (panel == null) return;
-        bool show = panelGroup == null || panelGroup.alpha < 0.5f;
-        SetVisible(show);
-        if (show) Refresh();
+        if (WuzhongInput.InDialogue || (IsOpen && open != this)) return;
+        message = "";
+        SetVisible(open != this);
+        if (open == this) Refresh();
     }
 
     private void SetVisible(bool visible)
     {
-        if (panel == null) return;
-        if (panelGroup == null) panelGroup = panel.GetComponent<CanvasGroup>();
-        if (panelGroup == null) panelGroup = panel.AddComponent<CanvasGroup>();
-        panelGroup.alpha = visible ? 1f : 0f;
-        panelGroup.interactable = visible;
-        panelGroup.blocksRaycasts = visible;
+        if (visible) open = this;
+        else if (open == this) { open = null; WuzhongInput.Consume(); }
+        if (visibility == null) return;
+        if (visible && !panel.activeSelf) panel.SetActive(true);
+        visibility.alpha = visible ? 1f : 0f;
+        visibility.interactable = visibility.blocksRaycasts = visible;
     }
 
     private void BuildRuntimeUI()
     {
-        builtRuntimeUI = true;
-        Canvas canvas = GetComponentInParent<Canvas>();
-        if (canvas == null)
+        canvas = Overlay("雾钟 · 行囊", 70);
+        var frame = Panel(canvas.transform, "行囊", 0, 0, 968, 936, Ink);
+        frame.raycastTarget = true;
+        panel = frame.gameObject;
+        var t = frame.transform;
+        Panel(t, "上沿", 0, 466, 968, 4, Gold);
+        Label(t, "行  囊", -335, 399, 200, 80, 48, TextAnchor.MiddleLeft, Gold);
+        MakeButton(t, "关闭  I", 368, 399, 148, 60, () => SetVisible(false));
+        slots = Label(t, "", 0, 308, 874, 64, 28, TextAnchor.MiddleLeft);
+        Panel(t, "分隔", 0, 263, 876, 2, Jade);
+        for (int row = 0; row < PageSize; row++)
         {
-            GameObject canvasObject = new GameObject("Inventory Canvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-            canvas = canvasObject.GetComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1080, 1920);
-            scaler.matchWidthOrHeight = 0.5f;
+            int local = row;
+            var b = MakeButton(t, "", -232, 204 - 84 * row, 412, 76,
+                () => Select(index / PageSize * PageSize + local));
+            rows[row] = b;
+            labels[row] = b.GetComponentInChildren<Text>();
+            labels[row].alignment = TextAnchor.MiddleLeft;
+            labels[row].rectTransform.sizeDelta = new Vector2(314, 68);
+            labels[row].rectTransform.anchoredPosition = new Vector2(37, 0);
+            icons[row] = Picture(b.transform, -165, 0, 60, 60, null);
         }
-
-        panel = CreateUIObject("Inventory Panel", canvas.transform);
-        RectTransform panelRect = panel.GetComponent<RectTransform>();
-        panelRect.anchorMin = panelRect.anchorMax = new Vector2(0.5f, 0.5f);
-        panelRect.pivot = new Vector2(0.5f, 0.5f);
-        panelRect.sizeDelta = new Vector2(760, 900);
-        Image bg = panel.AddComponent<Image>();
-        bg.color = new Color(0.08f, 0.075f, 0.07f, 0.96f);
-        panelGroup = panel.AddComponent<CanvasGroup>();
-
-        TMP_Text title = CreateText("背包", panel.transform, 34, new Vector2(0, 400), new Vector2(650, 70));
-        title.alignment = TextAlignmentOptions.Center;
-        CreateButton("关闭", panel.transform, new Vector2(300, 400), new Vector2(110, 54), () => SetVisible(false));
-
-        detailText = CreateText("选择一个物品查看详情。", panel.transform, 23, new Vector2(155, 180), new Vector2(330, 280));
-        detailText.alignment = TextAlignmentOptions.TopLeft;
-        actionButton = CreateButton("使用物品", panel.transform, new Vector2(155, -40), new Vector2(260, 66), UseSelectedItem);
-        actionButtonText = actionButton.GetComponentInChildren<TMP_Text>();
-        CreateText("I：打开/关闭背包　鼠标：选择物品", panel.transform, 18, new Vector2(0, -390), new Vector2(680, 45));
-        SetVisible(false);
-
-        if (FindObjectOfType<EventSystem>() == null)
-            new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
+        MakeButton(t, "上页", -369, -307, 134, 58, () => Select(index - PageSize));
+        MakeButton(t, "下页", -98, -307, 134, 58, () => Select(index + PageSize));
+        pages = Label(t, "", -232, -307, 118, 60, 24);
+        preview = Picture(t, 232, 170, 150, 146, null);
+        detail = Label(t, "", 232, -79, 402, 310, 30, TextAnchor.UpperLeft);
+        action = MakeButton(t, "使用", 232, -300, 400, 74, UseSelectedItem, Seal);
+        actionLabel = action.GetComponentInChildren<Text>();
+        feedback = Label(t, "", 0, -400, 888, 91, 26, TextAnchor.MiddleCenter, Gold);
     }
 
-    private static GameObject CreateUIObject(string name, Transform parent)
+    private void Select(int target)
     {
-        GameObject go = new GameObject(name, typeof(RectTransform));
-        go.transform.SetParent(parent, false);
-        return go;
-    }
-
-    private TMP_Text CreateText(string value, Transform parent, int size, Vector2 position, Vector2 dimensions)
-    {
-        GameObject go = CreateUIObject("Text", parent);
-        RectTransform rect = go.GetComponent<RectTransform>();
-        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
-        rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.anchoredPosition = position;
-        rect.sizeDelta = dimensions;
-        TMP_Text text = go.AddComponent<TextMeshProUGUI>();
-        text.text = value;
-        text.fontSize = size;
-        text.color = new Color(0.91f, 0.86f, 0.73f, 1f);
-        text.enableWordWrapping = true;
-        return text;
-    }
-
-    private Button CreateButton(string label, Transform parent, Vector2 position, Vector2 dimensions, UnityEngine.Events.UnityAction callback)
-    {
-        GameObject go = CreateUIObject(label + " Button", parent);
-        RectTransform rect = go.GetComponent<RectTransform>();
-        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
-        rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.anchoredPosition = position;
-        rect.sizeDelta = dimensions;
-        Image image = go.AddComponent<Image>();
-        image.color = new Color(0.24f, 0.20f, 0.16f, 1f);
-        Button button = go.AddComponent<Button>();
-        button.targetGraphic = image;
-        button.onClick.AddListener(callback);
-        TMP_Text text = CreateText(label, go.transform, 22, Vector2.zero, dimensions - new Vector2(12, 8));
-        text.alignment = TextAlignmentOptions.Center;
-        return button;
-    }
-
-    public void Refresh()
-    {
-        InventorySystem inventory = InventorySystem.Instance;
-        if (inventory == null)
-        {
-            if (inventoryText != null) inventoryText.text = "背包系统尚未初始化";
-            if (detailText != null) detailText.text = "背包系统尚未初始化";
-            return;
-        }
-
-        itemButtons.Clear();
-        System.Text.StringBuilder output = new System.Text.StringBuilder("物品列表\n\n");
-        foreach (InventorySystem.InventoryEntry entry in inventory.Items)
-        {
-            if (entry.item == null) continue;
-            output.Append(entry.item.DisplayName).Append(" × ").Append(entry.quantity).AppendLine();
-        }
-        if (inventory.Items.Count == 0) output.Append("暂无道具");
-        if (inventoryText != null) inventoryText.text = output.ToString();
-
-        if (builtRuntimeUI)
-        {
-            // Rebuild clickable rows in the left column.
-            for (int i = panel.transform.childCount - 1; i >= 0; i--)
-            {
-                Transform child = panel.transform.GetChild(i);
-                if (child.name.StartsWith("Item Row"))
-                    Destroy(child.gameObject);
-            }
-
-            int row = 0;
-            foreach (InventorySystem.InventoryEntry entry in inventory.Items)
-            {
-                if (entry.item == null) continue;
-                ItemDefinition captured = entry.item;
-                Button button = CreateButton(captured.DisplayName + " × " + entry.quantity,
-                    panel.transform, new Vector2(-250, 285 - row * 64), new Vector2(310, 54),
-                    () => SelectItem(captured));
-                button.name = "Item Row " + row;
-                TMP_Text rowLabel = button.GetComponentInChildren<TMP_Text>();
-                if (rowLabel != null)
-                {
-                    rowLabel.alignment = TextAlignmentOptions.Left;
-                    RectTransform labelRect = rowLabel.rectTransform;
-                    labelRect.offsetMin = new Vector2(52, 4);
-                    labelRect.offsetMax = new Vector2(-6, -4);
-                }
-                if (captured.Icon != null)
-                {
-                    GameObject iconObject = CreateUIObject("Item Icon", button.transform);
-                    RectTransform iconRect = iconObject.GetComponent<RectTransform>();
-                    iconRect.anchorMin = iconRect.anchorMax = new Vector2(0f, 0.5f);
-                    iconRect.pivot = new Vector2(0f, 0.5f);
-                    iconRect.anchoredPosition = new Vector2(8, 0);
-                    iconRect.sizeDelta = new Vector2(38, 38);
-                    Image iconImage = iconObject.AddComponent<Image>();
-                    iconImage.sprite = captured.Icon;
-                    iconImage.preserveAspect = true;
-                }
-                itemButtons.Add(button);
-                row++;
-            }
-        }
-
-        if (selectedItem != null && inventory.Count(selectedItem) <= 0)
-            selectedItem = null;
-        UpdateSelectedDetails();
-    }
-
-    private void SelectItem(ItemDefinition item)
-    {
-        selectedItem = item;
-        UpdateSelectedDetails();
-    }
-
-    private void UpdateSelectedDetails()
-    {
-        if (detailText == null) return;
-        if (selectedItem == null)
-        {
-            detailText.text = "选择一个物品查看详情。";
-            if (actionButton != null) actionButton.interactable = false;
-            return;
-        }
-
-        InventorySystem inventory = InventorySystem.Instance;
-        detailText.text = selectedItem.DisplayName + "\n\n" +
-            selectedItem.Description + "\n\n持有数量：" +
-            (inventory != null ? inventory.Count(selectedItem).ToString() : "0");
-        if (actionButtonText != null)
-            actionButtonText.text = selectedItem.IsEquipment ? "装备" : "使用";
-        if (actionButton != null)
-            actionButton.interactable = selectedItem.IsEquipment || selectedItem.IsUsable;
+        index = Mathf.Clamp(target, 0, Mathf.Max(0, Count - 1));
+        message = "";
+        Refresh();
     }
 
     private void UseSelectedItem()
     {
-        if (selectedItem == null || InventorySystem.Instance == null) return;
-        if (!InventorySystem.Instance.Use(selectedItem))
-            Debug.Log("该物品当前无法使用。");
+        var item = Selected;
+        if (item == null) return;
+        WuzhongInput.Consume();
+        if (bag.IsEquipped(item))
+        {
+            bag.Unequip(item.Slot);
+            message = "已卸下 " + item.DisplayName;
+        }
+        else if (bag.Use(item))
+            message = item.IsEquipment ? "已装备 " + item.DisplayName : item.UseMessage;
+        else message = "请在对应地点交互时使用。";
         Refresh();
     }
 
-    private void OnItemAdded(string id, string displayName, int amount)
+    private static string SlotName(EquipmentSlot slot)
     {
-        Refresh();
+        switch (slot)
+        {
+            case EquipmentSlot.Head: return "头部";
+            case EquipmentSlot.Body: return "衣物";
+            case EquipmentSlot.MainHand: return "右手";
+            case EquipmentSlot.OffHand: return "左手";
+            default: return "随身";
+        }
     }
 
-    private void OnItemUsed(ItemDefinition item)
+    public void Refresh()
     {
-        Refresh();
+        index = Mathf.Clamp(index, 0, Mathf.Max(0, Count - 1));
+        int first = index / PageSize * PageSize;
+        var item = Selected;
+        string equipped = "";
+        if (bag != null)
+            foreach (var slot in bag.Equipped)
+                equipped += SlotName(slot.Key) + "  " + slot.Value.DisplayName + "     ";
+        if (equipped.Length == 0) equipped = "尚未装备";
+        string summary = item == null ? "行囊里空空的。" :
+            item.DisplayName + "  × " + bag.Count(item) + "\n\n" + item.Description;
+        string help = string.IsNullOrEmpty(message) ? "W / S  选择      ← →  翻页      E  操作      Esc  返回" : message;
+        string verb = item == null ? "使用" : bag.IsEquipped(item) ? "卸下" :
+            item.IsEquipment ? "装备 · " + SlotName(item.Slot) : item.IsUsable ? "使用" : "剧情物品";
+        string legacy = "";
+        for (int i = 0; i < PageSize; i++)
+        {
+            int n = first + i;
+            if (rows[i] != null) rows[i].gameObject.SetActive(n < Count);
+            if (n >= Count) continue;
+            var entry = bag.Items[n];
+            string title = entry.item.DisplayName + " × " + entry.quantity + (bag.IsEquipped(entry.item) ? "  已装备" : "");
+            legacy += (index == n ? "> " : "   ") + title + "\n";
+            if (rows[i] == null) continue;
+            rows[i].image.color = index == n ? Seal : Jade;
+            labels[i].text = title;
+            icons[i].sprite = entry.item.Icon;
+            icons[i].enabled = entry.item.Icon != null;
+        }
+        if (inventoryText != null)
+            inventoryText.text = equipped + "\n" + legacy + "\n" + summary + "\n" + verb + "\n" + help;
+        if (canvas == null) return;
+        slots.text = equipped;
+        pages.text = (index / PageSize + 1) + " / " + Mathf.Max(1, (Count + PageSize - 1) / PageSize);
+        detail.text = summary;
+        preview.sprite = item == null ? null : item.Icon;
+        preview.enabled = preview.sprite != null;
+        action.interactable = item != null && (item.IsEquipment || item.IsUsable);
+        actionLabel.text = verb;
+        feedback.text = help;
     }
 }

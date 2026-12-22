@@ -40,6 +40,39 @@ public class DialogueManager : MonoBehaviour
     public bool IsDialogueOpen { get; private set; }
     public bool IsChoosing => isChoosing;
 
+    private Text runtimeSpeaker, runtimeBody, runtimeHint;
+    private Image protagonist;
+    private Canvas runtimeCanvas;
+
+    private void SetBody(string value)
+    {
+        if (runtimeBody != null) runtimeBody.text = value;
+        else if (dialogueText != null) dialogueText.text = value;
+    }
+
+    private void SetHint(string value)
+    {
+        if (runtimeHint != null) runtimeHint.text = value;
+        else if (continueHintText != null) continueHintText.text = value;
+    }
+
+    public void BuildView(Sprite playerPortrait)
+    {
+        if (runtimeCanvas != null) return;
+        runtimeCanvas = WuzhongView.Overlay("雾钟 · 对话", 60);
+        var panel = WuzhongView.Panel(runtimeCanvas.transform, "对话", 0, 230, 998, 388, WuzhongView.Ink);
+        panel.rectTransform.anchorMin = panel.rectTransform.anchorMax = new Vector2(.5f, 0);
+        dialoguePanel = panel.gameObject;
+        var t = panel.transform;
+        WuzhongView.Panel(t, "金线", 0, 192, 998, 3, WuzhongView.Gold);
+        protagonist = WuzhongView.Picture(t, -302, 364, 364, 342, playerPortrait);
+        speakerPortraitImage = WuzhongView.Picture(t, 302, 364, 364, 342, null);
+        runtimeSpeaker = WuzhongView.Label(t, "", 0, 141, 910, 63, 38, TextAnchor.MiddleLeft, WuzhongView.Gold);
+        runtimeBody = WuzhongView.Label(t, "", 0, -8, 910, 222, 34, TextAnchor.UpperLeft);
+        runtimeHint = WuzhongView.Label(t, "", 0, -152, 910, 52, 24, TextAnchor.MiddleRight, WuzhongView.Gold);
+        dialoguePanel.SetActive(false);
+    }
+
     private void Awake()
     {
         if (Instance != null && Instance != this)
@@ -63,7 +96,7 @@ public class DialogueManager : MonoBehaviour
         if (isTyping)
         {
             if (typingCoroutine != null) StopCoroutine(typingCoroutine);
-            dialogueText.text = currentLines[currentLineIndex];
+            SetBody(currentLines[currentLineIndex]);
             isTyping = false;
             typingCoroutine = null;
             return;
@@ -83,12 +116,7 @@ public class DialogueManager : MonoBehaviour
             Debug.LogWarning("对话内容为空。", this);
             return;
         }
-        if (dialoguePanel == null || dialogueText == null)
-        {
-            Debug.LogWarning("DialogueManager 尚未绑定 Dialogue Panel 或 Dialogue Text，请在 Inspector 中设置。", this);
-            Debug.Log(speaker + "：" + string.Join("\n", lines), this);
-            return;
-        }
+        if (dialoguePanel == null || (dialogueText == null && runtimeBody == null)) BuildView(null);
         if (IsDialogueOpen) CloseDialogue();
 
         currentLines = (string[])lines.Clone();
@@ -99,13 +127,24 @@ public class DialogueManager : MonoBehaviour
         IsDialogueOpen = true;
         startedFrame = Time.frameCount;
         dialoguePanel.SetActive(true);
-        if (speakerText != null) speakerText.text = speaker;
+        if (runtimeSpeaker != null) runtimeSpeaker.text = speaker;
+        else if (speakerText != null) speakerText.text = speaker;
+        if (protagonist != null)
+        {
+            protagonist.enabled = protagonist.sprite != null && (speaker == "沈度" || portrait != null);
+            protagonist.color = portrait == null ? Color.white : new Color(.58f, .66f, .66f);
+        }
         if (speakerPortraitImage != null)
         {
+            if (runtimeCanvas != null)
+            {
+                bool flip = portrait != null && (portrait.name == "Cast_2" || portrait.name == "Cast_3");
+                speakerPortraitImage.rectTransform.localScale = new Vector3(flip ? -1f : 1f, 1, 1);
+            }
             speakerPortraitImage.sprite = portrait;
             speakerPortraitImage.enabled = portrait != null;
         }
-        if (continueHintText != null) continueHintText.text = $"按 {continueKey} 继续";
+        SetHint($"[ {continueKey} ]  继续");
         DisplayCurrentLine();
         WuzhongEvents.RaiseDialogueStarted(speaker, (string[])currentLines.Clone());
     }
@@ -133,7 +172,7 @@ public class DialogueManager : MonoBehaviour
             speakerPortraitImage.sprite = null;
             speakerPortraitImage.enabled = false;
         }
-        if (wasOpen) WuzhongEvents.RaiseDialogueEnded();
+        if (wasOpen) { WuzhongInput.Consume(); WuzhongEvents.RaiseDialogueEnded(); }
     }
 
     private void ShowNextLine()
@@ -153,7 +192,7 @@ public class DialogueManager : MonoBehaviour
         if (typingCoroutine != null) StopCoroutine(typingCoroutine);
         if (characterDelay <= 0f)
         {
-            dialogueText.text = currentLines[currentLineIndex];
+            SetBody(currentLines[currentLineIndex]);
             isTyping = false;
             typingCoroutine = null;
         }
@@ -163,11 +202,11 @@ public class DialogueManager : MonoBehaviour
     private IEnumerator TypeLine(string line)
     {
         isTyping = true;
-        dialogueText.text = string.Empty;
-        foreach (char character in line)
+        SetBody(string.Empty);
+        for (int i = 1; i <= line.Length; i++)
         {
-            dialogueText.text += character;
-            yield return new WaitForSeconds(characterDelay);
+            SetBody(line.Substring(0, i));
+            yield return new WaitForSecondsRealtime(characterDelay);
         }
         isTyping = false;
         typingCoroutine = null;
@@ -180,7 +219,7 @@ public class DialogueManager : MonoBehaviour
         while (selectedChoiceIndex < currentChoices.Length && currentChoices[selectedChoiceIndex] == null)
             selectedChoiceIndex++;
         RenderChoices();
-        if (continueHintText != null) continueHintText.text = "↑↓ 选择　Enter 确认　Esc 关闭";
+        SetHint("W / S  选择      E / Enter  确认      Esc  关闭");
     }
 
     private void HandleChoiceInput()
@@ -188,7 +227,7 @@ public class DialogueManager : MonoBehaviour
         if (Input.GetKeyDown(cancelChoiceKey)) { CloseDialogue(); return; }
         if (Input.GetKeyDown(previousChoiceKey) || Input.GetKeyDown(KeyCode.W)) { MoveChoiceSelection(-1); return; }
         if (Input.GetKeyDown(nextChoiceKey) || Input.GetKeyDown(KeyCode.S)) { MoveChoiceSelection(1); return; }
-        if (Input.GetKeyDown(confirmChoiceKey) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space))
+        if (ContinueKeyPressed() || Input.GetKeyDown(confirmChoiceKey) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space))
             ConfirmSelectedChoice();
     }
 
@@ -209,19 +248,18 @@ public class DialogueManager : MonoBehaviour
 
     private void RenderChoices()
     {
-        if (dialogueText == null || currentChoices == null) return;
+        if (currentChoices == null) return;
         StringBuilder output = new StringBuilder();
         if (currentLines != null && currentLines.Length > 0)
-            output.Append(currentLines[currentLines.Length - 1]).AppendLine().AppendLine();
-        output.AppendLine("你要怎么做？");
+            output.AppendLine(currentLines[currentLines.Length - 1]);
         for (int i = 0; i < currentChoices.Length; i++)
         {
             DialogueChoice choice = currentChoices[i];
             if (choice == null) continue;
-            output.Append(i == selectedChoiceIndex ? "▶ " : "　 ");
+            output.Append(i == selectedChoiceIndex ? "> " : "    ");
             output.Append(i + 1).Append(". ").AppendLine(choice.Label);
         }
-        dialogueText.text = output.ToString();
+        SetBody(output.ToString().TrimEnd());
     }
 
     private void ConfirmSelectedChoice()
@@ -231,7 +269,7 @@ public class DialogueManager : MonoBehaviour
         if (selected == null) return;
         if (!selected.CanExecute(out string reason))
         {
-            if (!string.IsNullOrWhiteSpace(reason)) dialogueText.text = reason + "\n\n按方向键选择其他选项。";
+            if (!string.IsNullOrWhiteSpace(reason)) SetBody(reason + "\n\n按方向键选择其他选项。");
             return;
         }
         CloseDialogue();
@@ -241,6 +279,7 @@ public class DialogueManager : MonoBehaviour
     private void OnDestroy()
     {
         CloseDialogue();
+        if (runtimeCanvas != null) Destroy(runtimeCanvas.gameObject);
         if (Instance == this) Instance = null;
     }
 }

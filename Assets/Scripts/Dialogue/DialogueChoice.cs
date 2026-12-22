@@ -45,6 +45,13 @@ public sealed class DialogueChoice
 
     public string Label => string.IsNullOrWhiteSpace(label) ? "未命名选项" : label;
 
+    [System.NonSerialized] private System.Action onChosen;
+
+    public static DialogueChoice Option(string text, System.Action next = null)
+    {
+        return new DialogueChoice { label = text, onChosen = next };
+    }
+
     public bool CanExecute(out string reason)
     {
         reason = string.Empty;
@@ -66,6 +73,7 @@ public sealed class DialogueChoice
 
     public void Execute()
     {
+        if (onChosen != null) { onChosen(); return; }
         switch (action)
         {
             case ActionType.Stay:

@@ -3,6 +3,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.Tilemaps;
+using UnityEngine.Rendering;
 using System.IO;
 
 /// <summary>
@@ -44,8 +45,8 @@ public static class WuzhongFreshSceneBuilder
         Tile groundTile = CreateTileAsset("Ground_Tile", ground);
         Tile roadTile = CreateTileAsset("StoneRoad_Tile", road);
         Tile roadAltTile = CreateTileAsset("StoneRoadAlt_Tile", roadAlt);
-        Tilemap groundMap = CreateTilemap(grid.transform, "Ground Tilemap", -10);
-        Tilemap pathMap = CreateTilemap(grid.transform, "Road Tilemap", -5);
+        Tilemap groundMap = CreateTilemap(grid.transform, "Ground Tilemap", WuzhongYSort.GroundOrder);
+        Tilemap pathMap = CreateTilemap(grid.transform, "Road Tilemap", WuzhongYSort.RoadOrder);
 
         for (int x = -12; x <= 12; x++)
         for (int y = -9; y <= 9; y++)
@@ -73,7 +74,7 @@ public static class WuzhongFreshSceneBuilder
         var decor = new GameObject("Red Lanterns");
         decor.transform.SetParent(root.transform);
         foreach (Vector2 p in new[] { new Vector2(-3, -0.1f), new Vector2(4, -0.1f), new Vector2(-4, 4.8f), new Vector2(3, 4.8f) })
-            Place("Lantern", lantern, new Vector3(p.x, p.y, -1), decor.transform, 0.35f, 0.48f, 3);
+            Place("Lantern", lantern, new Vector3(p.x, p.y, -1), decor.transform, 0.35f, 0.48f, WuzhongYSort.Order(p.y - .24f));
 
         var player = new GameObject("Player");
         player.transform.position = new Vector3(0, -2, 0);
@@ -85,13 +86,11 @@ public static class WuzhongFreshSceneBuilder
         collider.size = new Vector2(0.55f, 0.7f);
         player.tag = "Player";
         player.AddComponent<PlayerController>();
-        var visual = new GameObject("Visual");
-        visual.transform.SetParent(player.transform, false);
-        sr.transform.SetParent(visual.transform, false);
+        collider.offset = Vector2.down * .15f;
 
         var fogRoot = new GameObject("Atmosphere - Fog");
         fogRoot.transform.SetParent(root.transform);
-        Place("Fog", fog, new Vector3(0, 0, -3), fogRoot.transform, 25, 19, -1);
+        Place("Fog", fog, new Vector3(0, 0, -3), fogRoot.transform, 25, 19, 31000);
 
         var cameraObject = new GameObject("Main Camera");
         cameraObject.tag = "MainCamera";
@@ -101,13 +100,14 @@ public static class WuzhongFreshSceneBuilder
         cam.orthographicSize = 8;
         cam.backgroundColor = new Color(0.055f, 0.09f, 0.085f);
         cameraObject.AddComponent<AudioListener>();
-        cameraObject.AddComponent<WuzhongSimpleFollow>().target = player.transform;
+        cameraObject.AddComponent<WuzhongCameraFollow2D>().Follow(player.transform);
 
-        EditorSceneManager.SaveScene(scene, ScenePath);
+        string outputPath = AssetDatabase.GenerateUniqueAssetPath(ScenePath);
+        EditorSceneManager.SaveScene(scene, outputPath);
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
         Selection.activeGameObject = player;
-        EditorUtility.DisplayDialog("Wu Zhong", "Village scene created at " + ScenePath + "\nGround and roads are editable Tilemaps. Reusable Tile assets are in Assets/WuzhongGenerated/Tiles. Open Window > 2D > Tile Palette to paint details.", "OK");
+        EditorUtility.DisplayDialog("Wu Zhong", "Village scene created at " + outputPath + "\nGround and roads are editable Tilemaps. Reusable Tile assets are in Assets/WuzhongGenerated/Tiles. Open Window > 2D > Tile Palette to paint details.", "OK");
     }
 
     private static void BuildHouse(Transform parent, string name, Vector3 pos, Sprite wall, Sprite roof, float width, float height)
@@ -115,8 +115,12 @@ public static class WuzhongFreshSceneBuilder
         var house = new GameObject(name);
         house.transform.SetParent(parent);
         house.transform.position = pos;
-        GameObject wallObject = Place("Wall", wall, pos + new Vector3(0, 0, 0), house.transform, width, height, 5);
-        wallObject.AddComponent<WuzhongYSort>();
+        Place("Wall", wall, pos + new Vector3(0, 0, 0), house.transform, width, height, 5);
+        house.AddComponent<SortingGroup>();
+        var threshold = new GameObject("Threshold").transform;
+        threshold.SetParent(house.transform,false);
+        threshold.localPosition = Vector3.down * (height * .5f);
+        house.AddComponent<WuzhongYSort>().SetAnchor(threshold);
         Place("Roof", roof, pos + new Vector3(0, height * 0.48f, -0.1f), house.transform, width + 0.65f, height * 0.42f, 8);
         Place("Door", MakeSprite("DoorPlaceholder", new Color32(35, 27, 27, 255)), pos + new Vector3(0, -height * 0.2f, -0.2f), house.transform, 0.7f, 1.15f, 10);
     }
@@ -182,9 +186,11 @@ public static class WuzhongFreshSceneBuilder
             AssetDatabase.ImportAsset(path);
         }
         var importer = AssetImporter.GetAtPath(path) as TextureImporter;
-        if (importer != null && importer.textureType != TextureImporterType.Sprite)
+        if (importer != null && (importer.textureType != TextureImporterType.Sprite || importer.spritePixelsPerUnit != 16f))
         {
             importer.textureType = TextureImporterType.Sprite;
+            importer.spritePixelsPerUnit = 16f;
+            importer.spriteImportMode = SpriteImportMode.Single;
             importer.filterMode = FilterMode.Point;
             importer.textureCompression = TextureImporterCompression.Uncompressed;
             importer.SaveAndReimport();
@@ -199,15 +205,3 @@ public static class WuzhongFreshSceneBuilder
             AssetDatabase.CreateFolder(parent, child);
     }
 }
-
-public class WuzhongSimpleFollow : MonoBehaviour
-{
-    public Transform target;
-    private void LateUpdate()
-    {
-        if (target == null) return;
-        Vector3 desired = new Vector3(target.position.x, target.position.y, -10);
-        transform.position = Vector3.Lerp(transform.position, desired, 8f * Time.deltaTime);
-    }
-}
-

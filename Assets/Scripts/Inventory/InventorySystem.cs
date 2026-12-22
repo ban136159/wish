@@ -84,9 +84,13 @@ public sealed class InventorySystem : MonoBehaviour
             if (entry.quantity <= 0) items.RemoveAt(i);
         }
 
+        if (IsEquipped(item) && Count(item) == 0) equipped.Remove(item.Slot);
         Changed?.Invoke();
         return true;
     }
+
+    public bool IsEquipped(ItemDefinition item) => item != null &&
+        equipped.TryGetValue(item.Slot, out var current) && current == item;
 
     public int Count(ItemDefinition item)
     {
@@ -110,7 +114,7 @@ public sealed class InventorySystem : MonoBehaviour
         WuzhongEvents.RaiseItemUsed(item);
         if (!string.IsNullOrWhiteSpace(item.UseMessage))
             Debug.Log(item.UseMessage + "：" + item.DisplayName);
-        Changed?.Invoke();
+        if (!item.ConsumeOnUse) Changed?.Invoke();
         return true;
     }
 

@@ -114,6 +114,18 @@ public class WuzhongMapGeneratorEditor : Editor
             generator.roadTilemap = roadObject.GetComponent<Tilemap>();
         }
 
+        var ground = generator.groundTilemap.GetComponent<TilemapRenderer>();
+        var road = generator.roadTilemap.GetComponent<TilemapRenderer>();
+        if (ground != null)
+        {
+            Undo.RecordObject(ground, "地面排序");
+            ground.sortingOrder = WuzhongYSort.GroundOrder;
+        }
+        if (road != null && road != ground)
+        {
+            Undo.RecordObject(road, "道路排序");
+            road.sortingOrder = WuzhongYSort.RoadOrder;
+        }
         EditorUtility.SetDirty(generator);
         EditorUtility.SetDirty(generator.groundTilemap);
         EditorUtility.SetDirty(generator.roadTilemap);

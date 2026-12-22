@@ -73,6 +73,7 @@ public class WuzhongMapGenerator : MonoBehaviour
     public bool clearBeforeGenerate = true;
 
     private System.Random rng;
+    private readonly HashSet<Vector3Int> roads = new HashSet<Vector3Int>();
 
     private readonly List<Vector2Int> mainRoad =
         new List<Vector2Int>();
@@ -109,6 +110,7 @@ public class WuzhongMapGenerator : MonoBehaviour
 
         rng = new System.Random(randomSeed);
         mainRoad.Clear();
+        roads.Clear();
 
         // 清除本次生成涉及的地图层。
         if (clearBeforeGenerate)
@@ -305,6 +307,7 @@ public class WuzhongMapGenerator : MonoBehaviour
                     center.y + dy,
                     0);
 
+                roads.Add(cell);
                 roadTilemap.SetTile(cell, PickTile(roadVariants, roadTile));
             }
         }
@@ -316,7 +319,8 @@ public class WuzhongMapGenerator : MonoBehaviour
     /// </summary>
     private void GenerateDecorations()
     {
-        if (decorTilemap == null || decorTiles == null || decorTiles.Length == 0 || decorDensity <= 0f)
+        if (decorTilemap == null || decorTilemap == groundTilemap || decorTilemap == roadTilemap ||
+            decorTiles == null || decorTiles.Length == 0 || decorDensity <= 0f)
             return;
 
         for (int x = 0; x < mapWidth; x++)
@@ -324,7 +328,8 @@ public class WuzhongMapGenerator : MonoBehaviour
             for (int y = 0; y < mapHeight; y++)
             {
                 Vector3Int cell = new Vector3Int(mapOrigin.x + x, mapOrigin.y + y, 0);
-                if (groundTilemap.GetTile(cell) == null || roadTilemap.GetTile(cell) != null)
+                if (groundTilemap.GetTile(cell) == null || roads.Contains(cell) || decorTilemap.HasTile(cell) ||
+                    (roadTilemap != groundTilemap && roadTilemap.HasTile(cell)))
                     continue;
                 if (rng.NextDouble() > decorDensity)
                     continue;
@@ -366,6 +371,7 @@ public class WuzhongMapGenerator : MonoBehaviour
             decorTilemap.ClearAllTiles();
 
         mainRoad.Clear();
+        roads.Clear();
 
         Debug.Log("《雾钟》地图层已清空。", this);
     }

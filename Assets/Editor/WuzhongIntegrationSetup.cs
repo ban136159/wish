@@ -25,14 +25,14 @@ public static class WuzhongIntegrationSetup
 
     private static void EnsureInventory()
     {
-        if (Object.FindObjectOfType<InventorySystem>() == null)
+        if (Object.FindObjectOfType<InventorySystem>(true) == null)
         {
             GameObject go = new GameObject("InventorySystem");
             Undo.RegisterCreatedObjectUndo(go, "Create InventorySystem");
             go.AddComponent<InventorySystem>();
         }
 
-        if (Object.FindObjectOfType<InventoryUI>() == null)
+        if (Object.FindObjectOfType<InventoryUI>(true) == null)
         {
             GameObject go = new GameObject("InventoryUI");
             Undo.RegisterCreatedObjectUndo(go, "Create InventoryUI");
@@ -42,7 +42,7 @@ public static class WuzhongIntegrationSetup
 
     private static void EnsureDialogueUI()
     {
-        DialogueManager manager = Object.FindObjectOfType<DialogueManager>();
+        DialogueManager manager = Object.FindObjectOfType<DialogueManager>(true);
         if (manager == null)
         {
             GameObject managerObject = new GameObject("DialogueManager");
@@ -50,7 +50,9 @@ public static class WuzhongIntegrationSetup
             manager = managerObject.AddComponent<DialogueManager>();
         }
 
-        Canvas canvas = Object.FindObjectOfType<Canvas>();
+        var serialized = new SerializedObject(manager);
+        GameObject panel = serialized.FindProperty("dialoguePanel").objectReferenceValue as GameObject;
+        Canvas canvas = panel != null ? panel.GetComponentInParent<Canvas>(true) : null;
         if (canvas == null)
         {
             GameObject canvasObject = new GameObject("Dialogue Canvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
@@ -59,12 +61,10 @@ public static class WuzhongIntegrationSetup
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1080, 1920);
-            scaler.matchWidthOrHeight = 0.5f;
+            scaler.referenceResolution = new Vector2(1080, 1080);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
         }
 
-        SerializedObject serialized = new SerializedObject(manager);
-        GameObject panel = serialized.FindProperty("dialoguePanel").objectReferenceValue as GameObject;
         if (panel == null)
         {
             panel = CreateUIObject("Dialogue Panel", canvas.transform);
@@ -83,14 +83,14 @@ public static class WuzhongIntegrationSetup
         TMP_Text speaker = serialized.FindProperty("speakerText").objectReferenceValue as TMP_Text;
         if (speaker == null)
         {
-            speaker = CreateText("Speaker Name", panel.transform, 30, new Vector2(210, 145), new Vector2(620, 60));
+            speaker = CreateText("Speaker Name", panel.transform, 30, new Vector2(110, 145), new Vector2(690, 60));
             serialized.FindProperty("speakerText").objectReferenceValue = speaker;
         }
 
         TMP_Text dialogue = serialized.FindProperty("dialogueText").objectReferenceValue as TMP_Text;
         if (dialogue == null)
         {
-            dialogue = CreateText("Dialogue Text", panel.transform, 26, new Vector2(210, -10), new Vector2(620, 220));
+            dialogue = CreateText("Dialogue Text", panel.transform, 26, new Vector2(110, -10), new Vector2(690, 220));
             dialogue.alignment = TextAlignmentOptions.TopLeft;
             serialized.FindProperty("dialogueText").objectReferenceValue = dialogue;
         }
@@ -98,7 +98,7 @@ public static class WuzhongIntegrationSetup
         TMP_Text hint = serialized.FindProperty("continueHintText").objectReferenceValue as TMP_Text;
         if (hint == null)
         {
-            hint = CreateText("Continue Hint", panel.transform, 20, new Vector2(330, -155), new Vector2(360, 45));
+            hint = CreateText("Continue Hint", panel.transform, 20, new Vector2(110, -155), new Vector2(690, 45));
             hint.alignment = TextAlignmentOptions.Right;
             serialized.FindProperty("continueHintText").objectReferenceValue = hint;
         }
@@ -147,6 +147,9 @@ public static class WuzhongIntegrationSetup
         rect.anchoredPosition = position;
         rect.sizeDelta = size;
         TMP_Text text = go.AddComponent<TextMeshProUGUI>();
+        text.enableAutoSizing = true;
+        text.fontSizeMin = 17;
+        text.fontSizeMax = fontSize;
         text.fontSize = fontSize;
         text.color = new Color(0.92f, 0.87f, 0.76f, 1f);
         text.text = name == "Speaker Name" ? "人物姓名" : (name == "Continue Hint" ? "按 E 继续" : "对话内容将在这里显示。");

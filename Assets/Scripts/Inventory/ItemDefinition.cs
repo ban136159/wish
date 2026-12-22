@@ -36,6 +36,23 @@ public sealed class ItemDefinition : ScriptableObject
     public bool ConsumeOnUse => consumeOnUse;
     public string UseMessage => useMessage;
 
+    // 运行时构造的剧情道具与 Inspector 中的物品共用同一套背包 API。
+    public static ItemDefinition Create(string id, string title, string details, Sprite image,
+        EquipmentSlot slot = EquipmentSlot.None, string readText = null, bool consumable = false)
+    {
+        var item = CreateInstance<ItemDefinition>();
+        item.name = item.itemId = id;
+        item.displayName = title;
+        item.description = details;
+        item.icon = image;
+        item.isEquipment = slot != EquipmentSlot.None;
+        item.equipmentSlot = slot;
+        item.isUsable = !string.IsNullOrEmpty(readText);
+        item.useMessage = readText;
+        item.consumeOnUse = consumable;
+        return item;
+    }
+
     private void OnValidate()
     {
         if (string.IsNullOrWhiteSpace(itemId))
