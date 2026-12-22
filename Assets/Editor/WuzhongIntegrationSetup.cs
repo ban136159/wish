@@ -83,14 +83,14 @@ public static class WuzhongIntegrationSetup
         TMP_Text speaker = serialized.FindProperty("speakerText").objectReferenceValue as TMP_Text;
         if (speaker == null)
         {
-            speaker = CreateText("Speaker Name", panel.transform, 30, new Vector2(80, 145), new Vector2(650, 60));
+            speaker = CreateText("Speaker Name", panel.transform, 30, new Vector2(210, 145), new Vector2(620, 60));
             serialized.FindProperty("speakerText").objectReferenceValue = speaker;
         }
 
         TMP_Text dialogue = serialized.FindProperty("dialogueText").objectReferenceValue as TMP_Text;
         if (dialogue == null)
         {
-            dialogue = CreateText("Dialogue Text", panel.transform, 26, new Vector2(80, -10), new Vector2(690, 220));
+            dialogue = CreateText("Dialogue Text", panel.transform, 26, new Vector2(210, -10), new Vector2(620, 220));
             dialogue.alignment = TextAlignmentOptions.TopLeft;
             serialized.FindProperty("dialogueText").objectReferenceValue = dialogue;
         }
