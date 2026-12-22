@@ -35,6 +35,7 @@ public class DialogueManager : MonoBehaviour
     private Coroutine typingCoroutine;
     private bool isTyping;
     private bool isChoosing;
+    private int startedFrame = -1;
 
     public bool IsDialogueOpen { get; private set; }
     public bool IsChoosing => isChoosing;
@@ -55,7 +56,7 @@ public class DialogueManager : MonoBehaviour
 
     private void Update()
     {
-        if (!IsDialogueOpen) return;
+        if (!IsDialogueOpen || Time.frameCount <= startedFrame) return;
         if (isChoosing) { HandleChoiceInput(); return; }
         if (!ContinueKeyPressed()) return;
 
@@ -96,6 +97,7 @@ public class DialogueManager : MonoBehaviour
         selectedChoiceIndex = 0;
         isChoosing = false;
         IsDialogueOpen = true;
+        startedFrame = Time.frameCount;
         dialoguePanel.SetActive(true);
         if (speakerText != null) speakerText.text = speaker;
         if (speakerPortraitImage != null)
